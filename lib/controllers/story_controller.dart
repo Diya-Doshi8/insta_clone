@@ -93,14 +93,16 @@ class StoryController extends GetxController
         final data = d.data();
         final viewers = List<String>.from(data['viewers'] ?? []);
         final likedBy = List<String>.from(data['likedBy'] ?? []);
+        final reactions = List<String>.from(data['reactions'] ?? []);
         
         final localStory = stories.firstWhereOrNull((s) => s.firestoreId == d.id);
         if (localStory != null) {
-          if (localStory.viewCount != viewers.length || localStory.likeCount != likedBy.length) {
-            localStory.viewCount = viewers.length;
-            localStory.likeCount = likedBy.length;
-            changed = true;
-          }
+          bool stChanged = false;
+          if (localStory.viewCount != viewers.length) { localStory.viewCount = viewers.length; stChanged = true; }
+          if (localStory.likeCount != likedBy.length) { localStory.likeCount = likedBy.length; stChanged = true; }
+          if (localStory.reactions.length != reactions.length) { localStory.reactions = reactions; stChanged = true; }
+          
+          if (stChanged) changed = true;
         }
       }
       if (changed) {

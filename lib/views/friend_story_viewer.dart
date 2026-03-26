@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../controllers/home_controller.dart';
+import '../screens/story_screen_widgets.dart';
 
 /// Full-screen story viewer that supports multiple friends.
 /// Uses a PageView for smooth transitions between different users' story sets.
@@ -349,9 +350,40 @@ class __SingleFriendStorySetState extends State<_SingleFriendStorySet>
               ),
             ),
 
+          // Visual Feedback for Reactions
+          StoryReactionsPopup(
+            reactions: List<String>.from(story['reactions'] ?? []),
+            storyIndex: _storyIndex,
+          ),
+
+          // Emoji reactions
           Positioned(
             bottom: 24,
-            right: 20,
+            left: 16,
+            right: 64, // Space for the heart
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: ['❤️', '😂', '😮', '😍', '😢', '🔥'].map((emoji) => GestureDetector(
+                onTap: () {
+                  final List reactions = List.from(story['reactions'] ?? []);
+                  setState(() {
+                    reactions.add(emoji);
+                    story['reactions'] = reactions;
+                  });
+                  Get.find<HomeController>().reactToFriendStory(
+                    widget.friendStory.userId,
+                    story['id'],
+                    emoji,
+                  );
+                },
+                child: Text(emoji, style: const TextStyle(fontSize: 24)),
+              )).toList(),
+            ),
+          ),
+
+          Positioned(
+            bottom: 24,
+            right: 16,
             child: GestureDetector(
               onTap: () {
                 final myUid = FirebaseAuth.instance.currentUser?.uid ?? '';

@@ -303,6 +303,18 @@ class HomeController extends GetxController {
     }
   }
 
+  Future<void> reactToFriendStory(String friendId, String storyId, String emoji) async {
+    final uid = currentUserId.value;
+    if (uid.isEmpty) return;
+    try {
+      await _db.collection('users').doc(friendId).collection('stories').doc(storyId).update({
+        'reactions': FieldValue.arrayUnion([emoji])
+      });
+    } catch (e) {
+      debugPrint('Reaction error: $e');
+    }
+  }
+
   Future<void> likeFriendStory(String friendId, String storyId, bool like) async {
     final uid = currentUserId.value;
     if (uid.isEmpty) return;

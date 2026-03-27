@@ -11,6 +11,12 @@ class Message {
   final String? storyMediaUrl;
   final String? originalCaption;
   final List<String>? originalTaggedUsers;
+  
+  // Shared Post/Reel fields
+  final bool isSharedPost;
+  final String? sharedPostId;
+  final String? sharedPostImageUrl;
+  final bool isReel;
 
   Message({
     this.id = '',
@@ -23,6 +29,10 @@ class Message {
     this.storyMediaUrl,
     this.originalCaption,
     this.originalTaggedUsers,
+    this.isSharedPost = false,
+    this.sharedPostId,
+    this.sharedPostImageUrl,
+    this.isReel = false,
   });
 
   Map<String, dynamic> toMap() {
@@ -35,6 +45,10 @@ class Message {
       'storyMediaUrl': storyMediaUrl,
       'originalCaption': originalCaption,
       'originalTaggedUsers': originalTaggedUsers,
+      'isSharedPost': isSharedPost,
+      'sharedPostId': sharedPostId,
+      'sharedPostImageUrl': sharedPostImageUrl,
+      'isReel': isReel,
     };
   }
 
@@ -56,6 +70,10 @@ class Message {
       originalTaggedUsers: map['originalTaggedUsers'] != null
           ? List<String>.from(map['originalTaggedUsers'])
           : null,
+      isSharedPost: map['isSharedPost'] ?? false,
+      sharedPostId: map['sharedPostId'],
+      sharedPostImageUrl: map['sharedPostImageUrl'],
+      isReel: map['isReel'] ?? false,
     );
   }
 }

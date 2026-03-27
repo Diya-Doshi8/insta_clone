@@ -2,7 +2,10 @@ import 'dart:async';
 import 'package:get/get.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import '../models/chat_user_model.dart';
+import '../models/message_model.dart';
 import '../controllers/follow_controller.dart';
 
 class ChatListController extends GetxController {
@@ -10,6 +13,7 @@ class ChatListController extends GetxController {
   final searchUsers = <ChatUser>[].obs;
   final searchText = ''.obs;
   final isSearching = false.obs;
+  final sentToUids = <String>{}.obs;
 
   StreamSubscription? _authSub;
   StreamSubscription? _usersSub;
@@ -142,6 +146,64 @@ class ChatListController extends GetxController {
     searchText.value = '';
     isSearching.value = false;
     _filterUsers();
+  }
+
+  Future<void> sendSharedPost(ChatUser targetUser, {required String? postId, required String? postImageUrl, bool isReel = false}) async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null || postId == null) return;
+
+    final chatId = (uid.compareTo(targetUser.id) < 0) ? '${uid}_${targetUser.id}' : '${targetUser.id}_$uid';
+
+    final newMessage = Message(
+      senderId: uid,
+      text: isReel ? 'Shared a reel' : 'Shared a post',
+      timestamp: DateTime.now(),
+      isMe: true,
+      isSharedPost: true,
+      sharedPostId: postId,
+      sharedPostImageUrl: postImageUrl,
+      isReel: isReel,
+    );
+
+    try {
+      await FirebaseFirestore.instance
+          .collection('chats')
+          .doc(chatId)
+          .collection('messages')
+          .add(newMessage.toMap());
+
+      // Update recent message for both users
+      final text = isReel ? 'Shared a reel' : 'Shared a post';
+      final timeStr = "${DateTime.now().hour.toString().padLeft(2, '0')}:${DateTime.now().minute.toString().padLeft(2, '0')}";
+
+      await FirebaseFirestore.instance.collection('users').doc(uid).update({
+        'lastMessage': text,
+        'lastMessageTime': timeStr,
+        'lastMessageTimestamp': FieldValue.serverTimestamp(),
+        'chattedWith': FieldValue.arrayUnion([targetUser.id]),
+      });
+
+      await FirebaseFirestore.instance.collection('users').doc(targetUser.id).update({
+        'lastMessage': text,
+        'lastMessageTime': timeStr,
+        'lastMessageTimestamp': FieldValue.serverTimestamp(),
+        'chattedWith': FieldValue.arrayUnion([uid]),
+      });
+
+      Get.snackbar(
+        'Shared!',
+        'Sent to ${targetUser.name}',
+        snackPosition: SnackPosition.BOTTOM,
+        backgroundColor: Colors.white12,
+        colorText: Colors.white,
+        duration: const Duration(seconds: 1),
+      );
+      
+      sentToUids.add(targetUser.id);
+    } catch (e) {
+      debugPrint('Share error: $e');
+      Get.snackbar('Error', 'Failed to share content');
+    }
   }
 
   @override

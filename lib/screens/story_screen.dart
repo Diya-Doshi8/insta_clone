@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:insta_clone/screens/story_screen_widgets.dart';
+import 'package:insta_clone/views/home_screen.dart';
 import 'package:insta_clone/views/login_screen.dart';
 import '../controllers/story_controller.dart';
 import '../controllers/profile_controller.dart';
@@ -76,7 +77,7 @@ class StoryScreen extends GetView<StoryController> {
           left: 10,
           child: StoryActionIcon(
             icon: Icons.arrow_back,
-            onTap: () => Get.offAll(() => const LoginScreen()),
+            onTap: () => Get.offAll(() => HomeScreen()),
           ),
         ),
       ],

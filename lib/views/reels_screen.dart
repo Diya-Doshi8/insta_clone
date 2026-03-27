@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../controllers/reel_controller.dart';
 import '../controllers/home_controller.dart';
 import '../models/reel_model.dart';
+import '../widgets/share_sheet.dart';
 
 class ReelsScreen extends StatefulWidget {
   const ReelsScreen({super.key});
@@ -260,7 +261,11 @@ class _ReelVideoItemState extends State<_ReelVideoItem> {
                 ),
                 const SizedBox(height: 20),
                 GestureDetector(
-                  onTap: () {},
+                  onTap: () => ShareSheet.show(
+                    postId: widget.reel.id,
+                    postImageUrl: widget.reel.videoUrl, // Use videoUrl as preview or thumbnail?
+                    isReel: true,
+                  ),
                   child: const Column(
                     children: [
                       Icon(Icons.send_outlined, color: Colors.white, size: 32),

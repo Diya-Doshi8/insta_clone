@@ -62,6 +62,7 @@ class FeedPost {
   final int likeCount;
   final int commentCount;
   final bool isLiked;
+  final bool isSaved;
   final bool hideLikeCount;
   final bool turnOffCommenting;
   final DateTime createdAt;
@@ -78,12 +79,13 @@ class FeedPost {
     required this.likeCount,
     required this.commentCount,
     required this.isLiked,
+    required this.isSaved,
     required this.hideLikeCount,
     required this.turnOffCommenting,
     required this.createdAt,
   });
 
-  factory FeedPost.fromMap(Map<String, dynamic> map, String id, {String? currentUserId}) {
+  factory FeedPost.fromMap(Map<String, dynamic> map, String id, {String? currentUserId, List<String>? savedPostIds}) {
     final likedBy = List<String>.from(map['likedBy'] ?? []);
     return FeedPost(
       postId: id,
@@ -97,6 +99,7 @@ class FeedPost {
       likeCount: map['likeCount'] ?? 0,
       commentCount: map['commentCount'] ?? 0,
       isLiked: currentUserId != null && likedBy.contains(currentUserId),
+      isSaved: savedPostIds != null && savedPostIds.contains(id),
       hideLikeCount: map['hideLikeCount'] ?? false,
       turnOffCommenting: map['turnOffCommenting'] ?? false,
       createdAt: (map['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
@@ -116,6 +119,7 @@ class HomeController extends GetxController {
   final friendStories = <FriendStory>[].obs;
   final feedPosts = <FeedPost>[].obs;
   final likedPostIds = <String>{}.obs;
+  final savedPostIds = <String>{}.obs;
 
   final isLoadingStories = true.obs;
   final isLoadingFeed = true.obs;
@@ -171,7 +175,22 @@ class HomeController extends GetxController {
 
       _loadFriendStories(following);
       _loadFeedPosts([...following, uid]);
+      _loadSavedPostIds(uid);
     });
+  }
+
+  Future<void> _loadSavedPostIds(String uid) async {
+    try {
+      final userDoc = await _db.collection('users').doc(uid).get();
+      if (userDoc.exists) {
+        final saved = List<String>.from(userDoc.data()?['savedPosts'] ?? []);
+        savedPostIds.assignAll(saved);
+        // Also update feed posts UI status if they're already loaded 
+        // by re-mapping locally, or simply wait for next refresh
+      }
+    } catch (e) {
+      debugPrint('Error loading saved post IDs: $e');
+    }
   }
 
   Future<void> _cleanupExpiredStories(String uid) async {
@@ -270,11 +289,17 @@ class HomeController extends GetxController {
     try {
       final List<FeedPost> loadedPosts = [];
       final uid = currentUserId.value;
+      
+      // We also need the user's saved list to mark posts correctly
+      final userDoc = await _db.collection('users').doc(uid).get();
+      final userSavedList = List<String>.from(userDoc.data()?['savedPosts'] ?? []);
+      savedPostIds.assignAll(userSavedList);
+
       final snap = await _db.collection('posts').where('authorId', whereIn: userIds.take(30).toList()).orderBy('createdAt', descending: true).get();
       
       final newLikedPostIds = <String>{};
       for (var doc in snap.docs) {
-        final post = FeedPost.fromMap(doc.data(), doc.id, currentUserId: uid);
+        final post = FeedPost.fromMap(doc.data(), doc.id, currentUserId: uid, savedPostIds: userSavedList);
         if (post.videoUrl.isNotEmpty) continue; // Explicitly filter reels from home feed
         
         loadedPosts.add(post);
@@ -340,6 +365,30 @@ class HomeController extends GetxController {
     }
   }
 
+  Future<void> toggleSavePost(FeedPost post) async {
+    final uid = currentUserId.value;
+    if (uid.isEmpty) return;
+
+    final isSaved = savedPostIds.contains(post.postId);
+    try {
+      if (isSaved) {
+        savedPostIds.remove(post.postId);
+        await _db.collection('users').doc(uid).update({
+          'savedPosts': FieldValue.arrayRemove([post.postId])
+        });
+        Get.snackbar('UnSave Item', 'Removed from saved items', snackPosition: SnackPosition.BOTTOM, backgroundColor: Colors.black54, colorText: Colors.white, duration: const Duration(seconds: 1));
+      } else {
+        savedPostIds.add(post.postId);
+        await _db.collection('users').doc(uid).update({
+          'savedPosts': FieldValue.arrayUnion([post.postId])
+        });
+        Get.snackbar('Saved Item', 'Post saved!', snackPosition: SnackPosition.BOTTOM, backgroundColor: Colors.black54, colorText: Colors.white, duration: const Duration(seconds: 1));
+      }
+    } catch (e) {
+      debugPrint('Save post error: $e');
+    }
+  }
+
   Future<void> addComment(String entityId, String text, {String collectionName = 'posts'}) async {
     final uid = currentUserId.value;
     if (uid.isEmpty || text.trim().isEmpty) return;
@@ -353,7 +402,54 @@ class HomeController extends GetxController {
         'createdAt': FieldValue.serverTimestamp(),
       });
       await _db.collection(collectionName).doc(entityId).update({'commentCount': FieldValue.increment(1)});
+      
+      // Tag Notification Logic
+      _handleCommentTags(text.trim(), entityId, collectionName);
     } catch (e) { debugPrint('Comment error: $e'); }
+  }
+
+  Future<void> _handleCommentTags(String text, String entityId, String collectionName) async {
+    final RegExp tagRegExp = RegExp(r"@([a-zA-Z0-9\._]+)");
+    final Iterable<RegExpMatch> matches = tagRegExp.allMatches(text);
+    final Set<String> taggedNames = matches.map((m) => m.group(1)!).toSet();
+    
+    debugPrint('Comment Tags Found: $taggedNames');
+    if (taggedNames.isEmpty) return;
+
+    for (String name in taggedNames) {
+      // if (name == currentUserName.value) continue; // Temporarily allow self-tagging for testing
+
+      try {
+        debugPrint('Looking for user: $name');
+        // Simple search for the user by name
+        final userQuery = await _db.collection('users').where('name', isEqualTo: name).limit(1).get();
+        if (userQuery.docs.isNotEmpty) {
+          final taggedUserId = userQuery.docs.first.id;
+          debugPrint('Found tagged user: $taggedUserId ($name)');
+          
+          // Check if it's a reel or post to improve notification message
+          final entityDoc = await _db.collection(collectionName).doc(entityId).get();
+          final data = entityDoc.data() ?? {};
+          final bool isActuallyReel = data['videoUrl'] != null && data['videoUrl'].toString().isNotEmpty;
+
+          await _db.collection('notifications').add({
+            'targetUserId': taggedUserId,
+            'type': 'comment_tag',
+            'fromId': currentUserId.value,
+            'fromName': currentUserName.value,
+            'fromImageUrl': currentUserImage.value,
+            'entityId': entityId,
+            'collectionName': collectionName,
+            'isReel': isActuallyReel,
+            'text': text,
+            'read': false,
+            'createdAt': FieldValue.serverTimestamp(),
+          });
+        }
+      } catch (e) {
+        debugPrint('Error sending tag notification to $name: $e');
+      }
+    }
   }
 
   Future<void> deleteComment(String commentId, String entityId, {String collectionName = 'posts'}) async {

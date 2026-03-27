@@ -415,7 +415,57 @@ class _MessageBubble extends StatelessWidget {
                 ? CrossAxisAlignment.end
                 : CrossAxisAlignment.start,
             children: [
-              if (message.imageUrl != null)
+              if (message.isSharedPost && message.sharedPostImageUrl != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6.0),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.05),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: Colors.white10),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ClipRRect(
+                          borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              Image.network(
+                                message.sharedPostImageUrl!,
+                                height: 180,
+                                width: 220,
+                                fit: BoxFit.cover,
+                              ),
+                              if (message.isReel)
+                                const Icon(Icons.play_circle_outline, color: Colors.white, size: 40),
+                            ],
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                message.isReel ? Icons.movie_filter_outlined : Icons.photo_library_outlined,
+                                color: Colors.white54,
+                                size: 14,
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                message.isReel ? 'Shared Reel' : 'Shared Post',
+                                style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              if (message.imageUrl != null && !message.isSharedPost)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6.0),
                   child: Container(

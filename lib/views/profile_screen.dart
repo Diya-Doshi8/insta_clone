@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:insta_clone/controllers/home_controller.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
@@ -154,10 +155,26 @@ class ProfileScreen extends StatelessWidget {
                       ),
                     ),
                   ),
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: () => profileCtrl.selectedTab.value = 2,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        decoration: BoxDecoration(
+                          border: Border(bottom: BorderSide(color: profileCtrl.selectedTab.value == 2 ? Colors.white : Colors.transparent, width: 2)),
+                        ),
+                        child: Icon(Icons.bookmark_border, color: profileCtrl.selectedTab.value == 2 ? Colors.white : Colors.white38),
+                      ),
+                    ),
+                  ),
                 ],
               )),
               Obx(() {
-                final displayList = profileCtrl.selectedTab.value == 0 ? profileCtrl.userPosts : profileCtrl.userReels;
+                List<FeedPost> displayList = [];
+                if (profileCtrl.selectedTab.value == 0) displayList = profileCtrl.userPosts;
+                else if (profileCtrl.selectedTab.value == 1) displayList = profileCtrl.userReels;
+                else displayList = profileCtrl.savedPosts;
+
                 if (displayList.isEmpty) {
                   return Center(
                     child: Padding(
@@ -169,7 +186,14 @@ class ProfileScreen extends StatelessWidget {
                             color: Colors.white24, size: 64
                           ),
                           const SizedBox(height: 12),
-                          Text(profileCtrl.selectedTab.value == 0 ? 'No posts yet' : 'No reels yet', style: const TextStyle(color: Colors.white24)),
+                          Text(
+                            profileCtrl.selectedTab.value == 0 
+                                ? 'No posts yet' 
+                                : profileCtrl.selectedTab.value == 1 
+                                    ? 'No reels yet' 
+                                    : 'No saved posts yet', 
+                            style: const TextStyle(color: Colors.white24)
+                          ),
                         ],
                       ),
                     ),
@@ -188,7 +212,13 @@ class ProfileScreen extends StatelessWidget {
                     final post = displayList[index];
                     return GestureDetector(
                       onTap: () {
-                        _showManagePostSheet(context, post, profileCtrl);
+                         if (profileCtrl.selectedTab.value == 2) {
+                           // For saved posts, maybe show full post or just open it
+                           // For now, let's show the manage sheet but with "Unsave" option if it's not mine
+                           _showSavedPostOptions(context, post, profileCtrl);
+                         } else {
+                           _showManagePostSheet(context, post, profileCtrl);
+                         }
                       },
                       child: post.imageUrl.isNotEmpty
                           ? CachedNetworkImage(
@@ -495,6 +525,64 @@ class ProfileScreen extends StatelessWidget {
                 _showDeletePostConfirmation(context, post, ctrl);
               },
             ),
+            const SizedBox(height: 12),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showSavedPostOptions(BuildContext context, FeedPost post, ProfileController ctrl) {
+    final currentUserId = FirebaseAuth.instance.currentUser?.uid;
+    final isMe = post.authorId == currentUserId;
+
+    Get.bottomSheet(
+      Container(
+        padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+        decoration: const BoxDecoration(
+          color: Color(0xff1a1a2e),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 40, height: 4,
+              margin: const EdgeInsets.only(bottom: 24),
+              decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2)),
+            ),
+            if (isMe) ...[
+              ListTile(
+                leading: const Icon(Icons.edit_outlined, color: Colors.white),
+                title: const Text('Edit Post', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w500)),
+                onTap: () {
+                  Get.back();
+                  _showEditPostOptions(context, post, ctrl);
+                },
+              ),
+              const Divider(color: Colors.white10),
+            ],
+            ListTile(
+              leading: const Icon(Icons.bookmark_remove_outlined, color: Colors.orangeAccent),
+              title: const Text('Unsave Post', style: TextStyle(color: Colors.orangeAccent, fontWeight: FontWeight.w500)),
+              onTap: () async {
+                Get.back();
+                final homeCtrl = Get.isRegistered<HomeController>() ? Get.find<HomeController>() : Get.put(HomeController());
+                await homeCtrl.toggleSavePost(post);
+                ctrl.fetchProfileData();
+              },
+            ),
+            if (isMe) ...[
+              const Divider(color: Colors.white10),
+              ListTile(
+                leading: const Icon(Icons.delete_outline, color: Colors.redAccent),
+                title: const Text('Delete Post', style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold)),
+                onTap: () {
+                  Get.back();
+                  _showDeletePostConfirmation(context, post, ctrl);
+                },
+              ),
+            ],
             const SizedBox(height: 12),
           ],
         ),

@@ -8,11 +8,13 @@ import '../controllers/home_controller.dart';
 import '../controllers/follow_controller.dart';
 import '../screens/story_screen.dart';
 import 'chat_list_screen.dart';
-import 'follow_requests_screen.dart';
 import 'friend_story_viewer.dart';
 import 'profile_screen.dart';
 import 'reels_screen.dart';
+import 'notification_screen.dart';
 import '../controllers/story_controller.dart';
+import '../controllers/notification_controller.dart';
+import '../widgets/share_sheet.dart';
 
 class HomeScreen extends StatelessWidget {
   final homeCtrl = Get.find<HomeController>();
@@ -51,7 +53,9 @@ class HomeScreen extends StatelessWidget {
                   onPressed: () => _showCreatePostOptions(context),
                 ),
                 Obx(() {
-                  final count = followCtrl.incomingRequests.length;
+                  final notifCtrl = Get.find<NotificationController>();
+                  final followCtrl = Get.find<FollowController>();
+                  final count = followCtrl.incomingRequests.length + notifCtrl.unreadCount.value;
                   return Stack(
                     alignment: Alignment.center,
                     children: [
@@ -62,7 +66,7 @@ class HomeScreen extends StatelessWidget {
                           size: 26,
                         ),
                         onPressed: () =>
-                            Get.to(() => const FollowRequestsScreen()),
+                            Get.to(() => const NotificationScreen()),
                       ),
                       if (count > 0)
                         Positioned(
@@ -372,11 +376,12 @@ class _StoryRow extends StatelessWidget {
 
 class _MyStoryBubble extends StatelessWidget {
   final HomeController homeCtrl;
-  const _MyStoryBubble({required this.homeCtrl});
+  final storyCtrl = Get.put(StoryController());
+  _MyStoryBubble({required this.homeCtrl});
 
   @override
   Widget build(BuildContext context) {
-    final storyCtrl = Get.find<StoryController>();
+
     return GestureDetector(
       onTap: () => Get.to(() => const StoryScreen()),
       child: Padding(
@@ -513,22 +518,6 @@ class _PostCard extends StatelessWidget {
                   ],
                 ),
               ),
-              PopupMenuButton<String>(
-                icon: const Icon(Icons.more_horiz, color: Colors.white54),
-                color: const Color(0xff1a1a2e),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                onSelected: (val) {
-                  if (val == 'edit') _showEditCaptionDialog(context);
-                  else if (val == 'delete') _showDeletePostConfirmation(context);
-                },
-                itemBuilder: (context) => [
-                  // if (isMe) ...[
-                  //   const PopupMenuItem(value: 'edit', child: Row(children: [Icon(Icons.edit_outlined, color: Colors.white, size: 20), SizedBox(width: 8), Text('Edit Post', style: TextStyle(color: Colors.white))])),
-                  //   const PopupMenuItem(value: 'delete', child: Row(children: [Icon(Icons.delete_outline, color: Colors.redAccent, size: 20), SizedBox(width: 8), Text('Delete Post', style: TextStyle(color: Colors.redAccent))])),
-                  // ],
-                  const PopupMenuItem(value: 'share', child: Row(children: [Icon(Icons.share_outlined, color: Colors.white, size: 20), SizedBox(width: 8), Text('Share', style: TextStyle(color: Colors.white))])),
-                ],
-              ),
             ],
           ),
         ),
@@ -562,10 +551,26 @@ class _PostCard extends StatelessWidget {
               if (!post.turnOffCommenting)
                 GestureDetector(onTap: () => _showCommentsBottomSheet(context), child: const Icon(Icons.chat_bubble_outline, color: Colors.white, size: 26)),
               if (!post.turnOffCommenting)
-                const SizedBox(width: 16),
-              const Icon(Icons.send_outlined, color: Colors.white, size: 26),
+              const SizedBox(width: 16),
+              GestureDetector(
+                onTap: () => ShareSheet.show(
+                  postId: post.postId,
+                  postImageUrl: post.imageUrl,
+                ),
+                child: const Icon(Icons.send_outlined, color: Colors.white, size: 26),
+              ),
               const Spacer(),
-              const Icon(Icons.bookmark_border, color: Colors.white, size: 26),
+              Obx(() {
+                final isSaved = ctrl.savedPostIds.contains(post.postId);
+                return GestureDetector(
+                  onTap: () => ctrl.toggleSavePost(post),
+                  child: Icon(
+                    isSaved ? Icons.bookmark : Icons.bookmark_border,
+                    color: Colors.white,
+                    size: 26,
+                  ),
+                );
+              }),
             ],
           ),
         ),

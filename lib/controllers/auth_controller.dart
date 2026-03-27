@@ -8,7 +8,6 @@ import '../views/home_screen.dart';
 import '../views/login_screen.dart';
 import '../controllers/story_controller.dart';
 import '../controllers/home_controller.dart';
-import '../controllers/follow_controller.dart';
 import '../controllers/profile_controller.dart';
 
 class AuthController extends GetxController {
@@ -69,40 +68,54 @@ class AuthController extends GetxController {
 
   void _listenToNotifications(String uid) {
     _notificationsSub?.cancel();
+    
+    // Listen to the centralized notifications collection
     _notificationsSub = FirebaseFirestore.instance
-        .collection('users')
-        .doc(uid)
         .collection('notifications')
+        .where('targetUserId', isEqualTo: uid)
         .where('read', isEqualTo: false)
         .snapshots()
         .listen((snapshot) {
           for (var change in snapshot.docChanges) {
             if (change.type == DocumentChangeType.added) {
               final data = change.doc.data();
-              if (data != null && data['type'] == 'story_tag') {
+              if (data != null) {
                 final fromName = data['fromName'] ?? 'Someone';
-                // Show notification popup when the user receives the tag
-                if (Get.isSnackbarOpen) {
-                  Get.closeCurrentSnackbar();
+                String message = "";
+
+                if (data['type'] == 'story_tag') {
+                  message = "@$fromName mentioned you in their story!";
+                } else if (data['type'] == 'post_tag') {
+                  message = "@$fromName tagged you in a post!";
+                } else if (data['type'] == 'reel_tag') {
+                  message = "@$fromName mentioned you in a reel!";
+                } else if (data['type'] == 'comment_tag') {
+                  final isReel = data['isReel'] == true;
+                  message = isReel 
+                    ? "@$fromName mentioned you in a comment on a reel!" 
+                    : "@$fromName mentioned you in a comment on a post!";
                 }
-                Get.snackbar(
-                  "New Mention",
-                  "@$fromName has mentioned you in their story!",
-                  backgroundColor: const Color(0xff764ba2).withOpacity(0.9),
-                  colorText: Colors.white,
-                  duration: const Duration(seconds: 5),
-                  snackPosition: SnackPosition.TOP,
-                  margin: const EdgeInsets.all(12),
-                  icon: const Icon(
-                    Icons.notifications_active,
-                    color: Colors.white,
-                  ),
-                );
-                // Mark as read immediately to avoid refiring
+
+                if (message.isNotEmpty) {
+                  if (Get.isSnackbarOpen) Get.closeCurrentSnackbar();
+                  Get.snackbar(
+                    "New Mention",
+                    message,
+                    backgroundColor: const Color(0xff764ba2).withOpacity(0.9),
+                    colorText: Colors.white,
+                    duration: const Duration(seconds: 5),
+                    snackPosition: SnackPosition.TOP,
+                    margin: const EdgeInsets.all(12),
+                    icon: const Icon(Icons.notifications_active, color: Colors.white),
+                  );
+                }
+                // Mark as read immediately
                 change.doc.reference.update({'read': true});
               }
             }
           }
+        }, onError: (e) {
+          debugPrint("Notification Listen Error: $e");
         });
   }
 
@@ -155,11 +168,8 @@ class AuthController extends GetxController {
           });
 
       await _handlePostAuth(email, password);
-      if (!Get.isRegistered<HomeController>()) Get.put(HomeController(), permanent: true);
-      if (!Get.isRegistered<FollowController>()) Get.put(FollowController(), permanent: true);
-      if (!Get.isRegistered<StoryController>()) Get.put(StoryController());
-
       isLoggedIn.value = true;
+
       Get.offAll(() => HomeScreen());
     } on FirebaseAuthException catch (e) {
       Get.snackbar(
@@ -186,11 +196,8 @@ class AuthController extends GetxController {
       await _service.loginWithEmail(email, password);
 
       await _handlePostAuth(email, password);
-      if (!Get.isRegistered<HomeController>()) Get.put(HomeController(), permanent: true);
-      if (!Get.isRegistered<FollowController>()) Get.put(FollowController(), permanent: true);
-      if (!Get.isRegistered<StoryController>()) Get.put(StoryController());
-
       isLoggedIn.value = true;
+
       Get.offAll(() =>  HomeScreen());
     } on FirebaseAuthException catch (e) {
       Get.snackbar(
@@ -227,6 +234,7 @@ class AuthController extends GetxController {
   }
 
   Future<void> logout() async {
+    // 1. Sign out from Firebase
     await _service.logout();
     isLoggedIn.value = false;
 
@@ -235,15 +243,16 @@ class AuthController extends GetxController {
       passwordController.clear();
     }
 
-    // Clear all persistent controllers safely preventing cross-contamination
+    // 2. Properly delete controllers to trigger their onClose/dispose logic immediately.
+    Get.delete<HomeController>();
+    Get.delete<ProfileController>(force: true);
+    
     if (Get.isRegistered<StoryController>()) {
-      // Get.find<StoryController>().clearAllStories();
-      // Get.delete<StoryController>(force: true);
+      Get.find<StoryController>().clearAllStories();
+      Get.delete<StoryController>();
     }
-    if (Get.isRegistered<HomeController>()) Get.delete<HomeController>(force: true);
-    if (Get.isRegistered<FollowController>()) Get.delete<FollowController>(force: true);
-    if (Get.isRegistered<ProfileController>()) Get.delete<ProfileController>(force: true);
 
+    // 3. Navigate back to Login Screen and clear navigation stack
     Get.offAll(() => const LoginScreen());
   }
 
